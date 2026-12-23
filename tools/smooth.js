@@ -1,0 +1,13 @@
+// 動作連續性檢查：不繪圖，直接步進物理與動畫，列出各情境中關節（板座標與世界座標）的最大單步位移與加速度尖峰
+const {chromium}=require('playwright');const path=require('path');
+const R={d:12,u:13.6,th:0,v:14},A={d:16,u:13.4,th:1.05,v:17};
+const SC=[['popup',{paddle:1},[[0,0,0,0],[2.5,0,0,1],[2.6,0,0,0]],4],['turns',{...R,th:-.4},[[0,0,0,0],[.2,-1,0,0],[.75,1,0,0],[1.6,0,0,0]],2.4],['air',A,[[0,0,0,1],[.5,0,0,0]],3.8],['spin',A,[[0,0,0,1],[.5,0,0,0],[.6,1,0,0],[1.35,0,0,0]],2.6],['flip',A,[[0,0,0,1],[.5,0,1,0],[1.3,0,0,0]],2.4],['grab',A,[[0,0,0,1],[1.6,0,0,0]],3.6],['slalom',{...R,u:13.4},[[0,-1,0,0],[.45,1,0,0],[1.0,-1,0,0],[1.55,1,0,0],[2.1,-1,0,0]],2.6],['r180',A,[[0,0,0,1],[.5,0,0,0],[.6,1,0,0],[.95,0,0,0]],4.6],['tube',{d:-9,u:14.2,th:0,v:11},[[0,0,0,0]],2]];
+(async()=>{const b=await chromium.launch({executablePath:process.env.CHROME||undefined,args:['--use-angle=gl-egl','--ignore-gpu-blocklist','--enable-gpu']});
+ const p=await b.newPage({viewport:{width:320,height:180}});p.on('pageerror',e=>console.log('ERR',e.message));await p.addInitScript(()=>{let a=12345;Math.random=()=>{a=(a*1103515245+12345)&0x7fffffff;return a/0x7fffffff}});
+ await p.goto('file://'+path.resolve(__dirname,'../game/index.html')+(process.env.SCENE?'?scene='+process.env.SCENE:''));await p.waitForFunction(()=>window.__game&&__game.ready,null,{timeout:40000});
+ console.log((await p.evaluate(SC=>{const g=__game,S=g.S,G=g.Game;g.freeze=true;const out=[];const NM={0:'髖',2:'胸',4:'頭',6:'前肘',7:'前腕',9:'後肘',10:'後腕',12:'前膝',13:'前踝',15:'後膝',16:'後踝'};
+  for(const[n,i,seq,T]of SC){S.demo=false;G.reset(false);S.x=600;S.time=0;g.Wave.t=60;if(i.paddle)g.Wave.xp=S.x-46+g.Wave.sec(S.x);else{S.mode='ride';S.prone=0;S.standing=false;S.u=i.u;S.th=i.th;S.v=i.v;g.Wave.xp=S.x-i.d+g.Wave.sec(S.x)}Anim.reset();
+   let t=0,h=[],pk=[],lm='',N0=null,md=[];G.input=()=>{let c=seq[0];for(const e of seq)if(t>=e[0])c=e;return{x:c[1],y:c[2],j:!!c[3]}};
+   while(t<T){G.step(1/120);t+=1/120;const J=Anim.out.J,w=Anim.world(S),cur={};for(const k in NM)cur[k]=J[k].slice();cur.N=w.N.slice();cur.F=w.F.slice();h.push(cur);if(S.mode!==lm){lm=S.mode;md.push(lm+'@'+t.toFixed(2))}
+    const m=h.length;if(m>4)for(const k in cur){const a=h[m-3][k],b=h[m-2][k],c=cur[k];let q=0,v=0;for(let i=0;i<3;i++){q+=(a[i]-2*b[i]+c[i])**2;v+=(c[i]-b[i])**2}pk.push([Math.sqrt(q)*14400,Math.sqrt(v)*120,NM[k]||('板'+k),t.toFixed(2)])}
+   }pk.sort((a,b)=>b[0]-a[0]);const seen={},top=[];for(const x of pk){const id=x[2]+Math.round(x[3]*5);if(seen[id])continue;seen[id]=1;top.push(x[2]+'@'+x[3]+' a='+x[0].toFixed(0)+' v='+x[1].toFixed(1));if(top.length>=7)break}out.push(n+' ['+md.join(' ')+']\n   '+top.join(' | '))}return out.join('\n')},SC)));await b.close()})();

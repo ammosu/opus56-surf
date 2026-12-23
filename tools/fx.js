@@ -1,0 +1,10 @@
+// 水花實驗室：固定亂數與輸入，用追尾鏡頭拍含粒子的畫面。node tools/fx.js <標籤> → shots/lab/<標籤>_fx_*.png
+const {chromium}=require('playwright');const path=require('path'),fs=require('fs');const tag=process.argv[2];
+const R={d:12,u:13.6,th:0,v:15},A={d:16,u:13.4,th:1.05,v:17};
+const SC=[['bot',{...R,th:-.7},[[0,-1,0,0]],.55],['cut',{...R,th:.9,u:13.2},[[0,1,0,0]],.6],['land',A,[[0,0,0,1],[.5,0,0,0]],3.12],['tube',{d:-9,u:14.2,th:0,v:11},[[0,0,0,0]],1.1],['wipe',{...R,wipe:1},[[0,0,0,0]],.55],['wipe2',{...R,wipe:1},[[0,0,0,0]],1.2]];
+(async()=>{const b=await chromium.launch({executablePath:process.env.CHROME||undefined,args:['--use-angle=gl-egl','--ignore-gpu-blocklist','--enable-gpu']});fs.mkdirSync(path.join(__dirname,'../shots/lab'),{recursive:true});
+ const run=async list=>{const p=await b.newPage({viewport:{width:1280,height:720}});p.on('pageerror',e=>console.log('ERR',e.stack.slice(0,500)));p.on('console',m=>{if(m.type()!=='log')console.log(m.text().slice(0,900))});
+ await p.addInitScript(()=>{let a=777;Math.random=()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}});
+ await p.goto('file://'+path.resolve(__dirname,'../game/index.html')+(process.env.SCENE?'?scene='+process.env.SCENE:''));await p.waitForFunction(()=>window.__game&&__game.ready,null,{timeout:40000});
+ for(const[n,i,seq,T]of list){await p.evaluate(([i,seq,T])=>{const g=__game,S=g.S,G=g.Game,C=g.Cam;for(const e of['title','hud'])document.getElementById(e).style.display='none';g.freeze=true;C.free=null;S.demo=false;G.reset(false);S.x=600;S.mode='ride';S.prone=0;S.standing=false;S.u=i.u;S.th=i.th;S.v=i.v;g.Wave.xp=S.x-i.d+g.Wave.sec(S.x);Anim.reset();let t=0;G.input=()=>{let c=seq[0];for(const e of seq)if(t>=e[0])c=e;return{x:c[1],y:c[2],j:!!c[3]}};S.shown=true;let k=0;while(t<T){G.step(1/120);if(!t){C.init=true;if(i.wipe)G.wipe('t')}t+=1/120;if(k++%2)C.update(1/60)}S.wet=0;S.shake=0},[i,seq,T]);await p.waitForTimeout(120);await p.screenshot({path:path.join(__dirname,`../shots/lab/${tag}_fx_${n}.png`)})}await p.close()};
+ await Promise.all([run(SC.slice(0,3)),run(SC.slice(3))]);await b.close()})();

@@ -1,0 +1,26 @@
+// 動作檢查：固定亂數與輸入，等間隔拍側面＋追尾兩排，並用 120 Hz 關節資料算數值。
+// 用法 node tools/motion.js <標籤> [遊戲目錄或 -] [all 或 動作,動作] [nostill]；三頁並行   輸出 shots/motion/<標籤>_<動作>.jpg（每格左上是秒數與狀態）
+const {chromium}=require('playwright');const path=require('path'),fs=require('fs');
+const [,,tag='m',gdir0,only='all',nos]=process.argv,gdir=gdir0==='-'?'':gdir0,R={d:12,u:13.6,th:0,v:14},A={d:16,u:13.4,th:1.05,v:17};
+// [名稱, 起始, 輸入序列[秒,x,y,跳], 開始, 間隔]；開始為 'land' 時以落板瞬間為準
+const M=[['popup',{paddle:1},[[0,0,0,0],[2.5,0,0,1],[2.6,0,0,0]],2.5,.10],['trim',R,[[0,0,0,0]],.5,.25],['pump',R,[[0,0,1,0]],.3,.12],
+ ['bottom',{...R,th:-.75,u:13.2},[[0,0,0,0],[.3,-1,0,0],[1.0,0,0,0]],.2,.09],['cut',{...R,th:.75,u:14.6},[[0,0,0,0],[.25,1,0,0],[1.15,0,0,0]],.2,.11],
+ ['air',A,[[0,0,0,1],[.5,0,0,0]],.3,.2],['grab',A,[[0,0,0,1]],.3,.2],['spin',A,[[0,0,0,1],[.5,0,0,0],[.6,1,0,0],[1.35,0,0,0]],.4,.16],['land',A,[[0,0,0,1],[.5,0,0,0]],'land',.09]];
+const cams=[['side',{p:[.3,1.0,3.3],t:[0,.75,0]}],['chase',{p:[-3.0,1.5,2.6],t:[0,.75,0]}]],N=12,W=300;
+(async()=>{const b=await chromium.launch({executablePath:process.env.CHROME||undefined,args:['--use-angle=gl-egl','--ignore-gpu-blocklist','--enable-gpu']});
+ const out=path.resolve(__dirname,'../shots/motion');fs.mkdirSync(out,{recursive:true});let errs=0;const sheets=[],todo=M.filter(m=>only==='all'||only.split(',').includes(m[0]));
+ const work=async()=>{const p=await b.newPage({viewport:{width:W,height:W}});p.on('console',m=>{if(m.type()!=='log'){errs++;console.log(m.text().slice(0,300))}});p.on('pageerror',e=>{errs++;console.log('ERR',(e.stack||'').slice(0,600))});
+ await p.goto('file://'+path.resolve(gdir||path.join(__dirname,'../game'),'index.html')+(process.env.SCENE?'?scene='+process.env.SCENE:''));await p.waitForFunction(()=>window.__game&&__game.ready,null,{timeout:40000});
+ await p.evaluate(()=>{document.getElementById('title').style.display='none';document.getElementById('hud').style.display='none';const g=__game,S=g.S,G=g.Game;g.freeze=true;g.noFx=true;let a=1;Math.random=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  g.L={T:0,start(i,seq){a=12345;S.demo=false;G.reset(false);S.x=600;S.time=0;S.wet=0;g.Wave.t=60;if(i.paddle)g.Wave.xp=S.x-46+g.Wave.sec(S.x);else{S.mode='ride';S.prone=0;S.standing=false;S.u=i.u;S.th=i.th;S.v=i.v;g.Wave.xp=S.x-i.d+g.Wave.sec(S.x)}this.T=0;this.land=0;this.wasAir=0;this.rec=[];Anim.reset();G.input=()=>{let c=seq[0];for(const e of seq)if(this.T>=e[0]-1e-6)c=e;return{x:c[1],y:c[2],j:!!c[3]}};document.getElementById('hud').style.display='none'},
+   step(){G.step(1/120);this.T+=1/120;if(S.mode==='air')this.wasAir=1;else if(this.wasAir&&!this.land)this.land=this.T;const J=Anim.out.J,k=[];for(const[x,y,z]of[[5,6,7],[8,9,10],[11,12,13],[14,15,16]]){const u=V.norm(V.sub(J[x],J[y])),w=V.norm(V.sub(J[z],J[y]));k.push(Math.acos(clamp(V.dot(u,w),-1,1))*57.3)}
+    this.rec.push({m:S.mode,k,h:J[0][1],hf:J[7][1]>J[5][1],hb:J[10][1]>J[8][1],w:V.len(V.sub(J[7],J[10])),lean:Math.acos(clamp(V.norm(V.sub(J[3],J[0]))[1],-1,1))*57.3})},
+   to(t){while(this.T<t-1e-6)this.step();S.wet=0;S.shake=0},
+   stat(){const r=this.rec.slice(8),q=(f)=>{const a=r.map(f).sort((x,y)=>x-y);return[a[0],a[a.length>>1],a[a.length-1]].map(v=>+v.toFixed(2)).join('/')};let vm=[0,0,0,0];for(let i=1;i<r.length;i++)for(let j=0;j<4;j++)vm[j]=Math.max(vm[j],Math.abs(r[i].k[j]-r[i-1].k[j])*120);return{'前肘':q(x=>x.k[0]),'後肘':q(x=>x.k[1]),'前膝':q(x=>x.k[2]),'後膝':q(x=>x.k[3]),'髖高':q(x=>x.h),'前傾':q(x=>x.lean),'兩手距':q(x=>x.w),'手高於肩%':[r.filter(x=>x.hf).length,r.filter(x=>x.hb).length].map(v=>Math.round(v/r.length*100)).join('/'),'關節最快(度/秒)':vm.map(Math.round).join('/'),'結束':r[r.length-1].m}}}});
+ while(todo.length){const[n,i,seq,t0,dt]=todo.shift();let s0=t0;if(t0==='land'){s0=await p.evaluate(([i,s])=>{const L=__game.L;L.start(i,s);while(!L.land&&L.T<6)L.step();return L.land},[i,seq]);s0-=.36}
+  await p.evaluate(([i,s])=>__game.L.start(i,s),[i,seq]);const im=[[],[]];for(let k=0;k<N;k++){const t=s0+k*dt;const m=await p.evaluate(t=>{__game.L.to(t);return __game.S.mode},t);if(nos)continue;
+   for(let c=0;c<2;c++){await p.evaluate(async c=>{const S=__game.S,o=S.mode==='wipe'?S.body.p:S.pos;__game.Cam.free={p:o.map((v,a)=>v+c.p[a]),t:o.map((v,a)=>v+c.t[a]),fov:.62};for(let i=0;i<2;i++)await new Promise(r=>requestAnimationFrame(r))},cams[c][1]);im[c].push([(await p.screenshot({type:'jpeg',quality:88})).toString('base64'),t.toFixed(2)+' '+m])}}
+  console.log(n,JSON.stringify(await p.evaluate(()=>__game.L.stat())));if(!nos)sheets.push([n,im])}
+ await p.close()};await Promise.all([work(),work(),work()]);
+ if(!nos){const q=await b.newPage({viewport:{width:N*W/1.5,height:2*W/1.5}});for(const[n,im]of sheets){await q.setContent('<body style="margin:0;background:#000;font:13px sans-serif;color:#ff0">'+im.map(r=>'<div style="display:flex">'+r.map(x=>`<div style="position:relative;width:${W/1.5}px;height:${W/1.5}px"><img src="data:image/jpeg;base64,${x[0]}" style="width:100%"><span style="position:absolute;left:4px;top:2px">${x[1]}</span></div>`).join('')+'</div>').join('')+'</body>');await q.screenshot({path:`${out}/${tag}_${n}.jpg`,type:'jpeg',quality:88})}}
+ console.log('錯誤',errs);await b.close()})();

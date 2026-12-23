@@ -1,0 +1,11 @@
+{
+  "name": "opus56-surf",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "playwright": "^1.66.1"
+  }
+}

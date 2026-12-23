@@ -1,0 +1,5 @@
+// 單獨執行：1080p 追尾鏡頭自動騎乘 12 秒，統計 GPU 時間與幀間隔
+const {chromium}=require('playwright');const path=require('path');
+(async()=>{const b=await chromium.launch({executablePath:process.env.CHROME||undefined,args:['--use-angle=gl-egl','--ignore-gpu-blocklist','--enable-gpu']});const p=await b.newPage({viewport:{width:1920,height:1080}});
+ await p.goto('file://'+path.resolve(__dirname,'../game/index.html')+(process.env.SCENE?'?scene='+process.env.SCENE:''));await p.waitForFunction(()=>window.__game&&__game.ready);await p.evaluate(()=>{__game.Cam.demoChase=true});await p.waitForTimeout(1500);
+ console.log(__dirname&&await p.evaluate(()=>new Promise(r=>{const f=[],g=[],c=[];let l=performance.now();const t0=l;(function k(n){f.push(n-l);l=n;g.push(__game.ms);if(n-t0>12000){f.sort((a,b)=>a-b);g.sort((a,b)=>a-b);const q=(a,x)=>a[Math.floor((a.length-1)*x)].toFixed(1);r(JSON.stringify({frames:f.length,fps:(f.length/12).toFixed(1),frameP50:q(f,.5),frameP99:q(f,.99),frameMax:q(f,1),gpuP50:q(g,.5),gpuP95:q(g,.95),gpuMax:q(g,1),size:__game.W+'x'+__game.H}))}else requestAnimationFrame(k)})(l)})));await b.close()})();
